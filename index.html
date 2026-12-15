@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Космонавтик</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #070b14; color: #f4f7ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  #gameCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; z-index: 1;
+  }
+  .ui-layer {
+    position: fixed; inset: 0; z-index: 2;
+    pointer-events: none; display: flex; flex-direction: column;
+    justify-content: space-between; padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
+  }
+  .hud-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .pill {
+    background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 16px; padding: 8px 14px; font-weight: 800; font-size: 15px;
+    letter-spacing: 0.4px; box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  }
+  .btn-icon {
+    pointer-events: auto; background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.3); color: #fff;
+    border-radius: 16px; width: 44px; height: 44px; font-size: 18px;
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .hud-bottom {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .combo-badge {
+    background: linear-gradient(135deg, #f97316, #ef4444);
+    color: #fff; font-weight: 900; font-size: 18px;
+    padding: 6px 16px; border-radius: 999px; opacity: 0;
+    transform: scale(0.85); transition: opacity 0.14s, transform 0.14s;
+  }
+  .combo-badge.active { opacity: 1; transform: scale(1); }
+  .battery-wrap {
+    width: min(320px, 82vw); height: 14px; background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 999px; overflow: hidden;
+  }
+  .battery-fill {
+    height: 100%; width: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80);
+    transition: width 0.06s linear;
+  }
+  .overlay {
+    position: fixed; inset: 0; z-index: 4;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: max(18px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(7,11,20,0.45) 0%, rgba(7,11,20,0.22) 50%, rgba(7,11,20,0.78) 100%);
+  }
+  .overlay.hidden { display: none; }
+  .menu-header { text-align: center; }
+  .title {
+    margin: 2px 0 10px; font-size: clamp(32px, 8vw, 44px); font-weight: 950;
+    letter-spacing: 1.5px; text-shadow: 0 6px 24px rgba(56, 189, 248, 0.35);
+  }
+  .stats-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  .carousel-controls {
+    pointer-events: auto; display: flex; align-items: center; justify-content: space-between;
+    background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 20px; padding: 10px 14px; margin-bottom: 10px;
+  }
+  .arrow-btn {
+    width: 42px; height: 42px; border-radius: 14px; border: 1px solid rgba(148,163,184,0.3);
+    background: rgba(30, 41, 59, 0.9); color: #fff; font-size: 22px; font-weight: 900;
+    cursor: pointer;
+  }
+  .skin-meta { text-align: center; }
+  .skin-name { font-weight: 900; font-size: 17px; }
+  .dots { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(148,163,184,0.35); }
+  .dot.active { width: 20px; border-radius: 999px; background: #38bdf8; }
+  .upgrades-grid {
+    pointer-events: auto; display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 8px; margin-bottom: 12px;
+  }
+  .upg-btn {
+    background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 16px; padding: 10px 8px; color: #fff; text-align: center;
+    cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+  }
+  .upg-btn:active { transform: scale(0.97); }
+  .upg-title { font-size: 12px; font-weight: 900; color: #bae6fd; }
+  .upg-lvl { font-size: 12px; font-weight: 700; color: #cbd5e1; }
+  .upg-cost { font-size: 13px; font-weight: 900; color: #67e8f9; }
+  .cta-row { pointer-events: auto; display: flex; gap: 10px; }
+  .btn-main {
+    flex: 1; height: 58px; border: none; border-radius: 20px;
+    background: linear-gradient(180deg, #5cc8ff, #1d9bf0); color: #05101d;
+    font-size: 22px; font-weight: 950; letter-spacing: 1px; cursor: pointer;
+    box-shadow: 0 10px 26px rgba(29, 155, 240, 0.45);
+  }
+  .btn-main:active { transform: scale(0.98); }
+  .btn-secondary {
+    height: 58px; padding: 0 20px; border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 20px; background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+    font-size: 17px; font-weight: 900; cursor: pointer;
+  }
+  .gameover-card {
+    margin: auto; width: min(360px, 94vw); background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 24px;
+    padding: 22px 18px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .go-title { font-size: 26px; font-weight: 950; margin-bottom: 12px; }
+  .go-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .go-box { background: rgba(30, 41, 59, 0.7); border-radius: 14px; padding: 10px; }
+  .go-num { font-size: 20px; font-weight: 900; color: #38bdf8; }
+  .go-lbl { font-size: 12px; color: #94a3b8; }
+  .auto-bar {
+    height: 6px; width: 100%; background: rgba(255,255,255,0.12);
+    border-radius: 999px; overflow: hidden; margin-bottom: 14px;
+  }
+  .auto-fill { height: 100%; width: 100%; background: #4ade80; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div class="ui-layer" id="hudLayer">
+  <div class="hud-top">
+    <div class="pill" id="scoreHud">ОЧКИ: 0</div>
+    <div class="pill" id="depthHud">0м</div>
+    <button class="btn-icon" id="muteBtn" aria-label="Звук">🔇</button>
+  </div>
+  <div class="hud-bottom">
+    <div class="combo-badge" id="comboBadge">КОМБО x1</div>
+    <div class="battery-wrap"><div class="battery-fill" id="batteryFill"></div></div>
+  </div>
+</div>
+
+<div class="overlay" id="menuOverlay">
+  <div class="menu-header">
+    <h1 class="title">КОСМОНАВТИК</h1>
+    <div class="stats-row">
+      <div class="pill" id="menuCrystals">💎 0</div>
+      <div class="pill" id="menuRecord">РЕКОРД: 0м</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="carousel-controls">
+      <button class="arrow-btn" id="prevSkinBtn">‹</button>
+      <div class="skin-meta">
+        <div class="skin-name" id="skinNameLabel">Базовый</div>
+        <div class="dots" id="skinDots"></div>
+      </div>
+      <button class="arrow-btn" id="nextSkinBtn">›</button>
+    </div>
+
+    <div class="upgrades-grid">
+      <button class="upg-btn" id="upgDamageBtn">
+        <span class="upg-title">УРОН</span>
+        <span class="upg-lvl" id="upgDamageLvl">Ур. 1/5</span>
+        <span class="upg-cost" id="upgDamageCost">💎 40</span>
+      </button>
+      <button class="upg-btn" id="upgBatteryBtn">
+        <span class="upg-title">ЗАРЯД</span>
+        <span class="upg-lvl" id="upgBatteryLvl">Ур. 1/5</span>
+        <span class="upg-cost" id="upgBatteryCost">💎 40</span>
+      </button>
+      <button class="upg-btn" id="upgMagnetBtn">
+        <span class="upg-title">МАГНИТ</span>
+        <span class="upg-lvl" id="upgMagnetLvl">Ур. 1/5</span>
+        <span class="upg-cost" id="upgMagnetCost">💎 40</span>
+      </button>
+    </div>
+
+    <div class="cta-row">
+      <button class="btn-secondary hidden" id="buySkinBtn">КУПИТЬ 💎 80</button>
+      <button class="btn-main" id="playBtn">ИГРАТЬ</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="gameOverOverlay">
+  <div class="gameover-card">
+    <div class="go-title" id="goReason">СПУСК ЗАВЕРШЁН</div>
+    <div class="go-stats">
+      <div class="go-box"><div class="go-num" id="goDepth">0м</div><div class="go-lbl">ГЛУБИНА</div></div>
+      <div class="go-box"><div class="go-num" id="goCrystals">+0</div><div class="go-lbl">КРИСТАЛЛЫ</div></div>
+    </div>
+    <div class="auto-bar"><div class="auto-fill" id="autoRestartFill"></div></div>
+    <div class="cta-row">
+      <button class="btn-secondary" id="menuBtn">МЕНЮ</button>
+      <button class="btn-main" id="retryBtn">ЕЩЁ РАЗ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  if ("serviceWorker" in navigator) {
+    const swCode = `
+      const CACHE = "cosmonavtik-v1";
+      self.addEventListener("install", e => {
+        e.waitUntil(caches.open(CACHE).then(c => c.add(self.location.href)).catch(() => {}));
+        self.skipWaiting();
+      });
+      self.addEventListener("fetch", e => {
+        if (e.request.method !== "GET") return;
+        e.respondWith(
+          caches.match(e.request).then(r => r || fetch(e.request).then(res => {
+            const copy = res.clone();
+            caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+            return res;
+          }).catch(() => r))
+        );
+      });
+    `;
+    const blob = new Blob([swCode], { type: "application/javascript" });
+    navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(() => {});
+  }
+
+  const SKINS = [
+    { id: "base", name: "Базовый", price: 0, suit: "#f8fafc", trim: "#38bdf8", visor: "#0ea5e9", flame: "#fb923c" },
+    { id: "cyber", name: "Кибер-неон", price: 80, suit: "#0f172a", trim: "#22c55e", visor: "#4ade80", flame: "#22d3ee" },
+    { id: "ace", name: "Огненный ас", price: 200, suit: "#fff7ed", trim: "#ef4444", visor: "#facc15", flame: "#f97316" },
+    { id: "dark", name: "Тёмная материя", price: 450, suit: "#1e1b4b", trim: "#c084fc", visor: "#e879f9", flame: "#a855f7" }
+  ];
+
+  const STORAGE_KEY = "cosmonavtik_save_v1";
+  const save = Object.assign({
+    crystals: 0,
+    record: 0,
+    unlocked: ["base"],
+    selectedSkin: "base",
+    carouselIndex: 0,
+    upgrades: { damage: 1, battery: 1, magnet: 1 },
+    muted: true
+  }, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+
+  function persist() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+  }
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const VW = 360, VH = 640;
+  let scale = 1, offsetX = 0, offsetY = 0;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    scale = Math.min(canvas.width / VW, canvas.height / VH);
+    offsetX = (canvas.width - VW * scale) * 0.5;
+    offsetY = (canvas.height - VH * scale) * 0.5;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  let audioCtx = null;
+  function playTone(freq, dur, type = "sine", vol = 0.06) {
+    if (save.muted) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    } catch (_) {}
+  }
+
+  const menuOverlay = document.getElementById("menuOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const hudLayer = document.getElementById("hudLayer");
+  const muteBtn = document.getElementById("muteBtn");
+
+  function syncMuteBtn() {
+    muteBtn.textContent = save.muted ? "🔇" : "🔊";
+  }
+  syncMuteBtn();
+
+
+  
